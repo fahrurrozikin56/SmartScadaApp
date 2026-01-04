@@ -1,0 +1,84 @@
+﻿@page "/"
+@using System.Net.Sockets
+@using Modbus.Device
+@using Modbus.Data
+
+<div style="text-align: center; padding: 30px; background-color: #f0f4f8; min-height: 100vh;">
+    <h1 style="color: #005a9e; font-family: 'Segoe UI';">SCADA MONITORING 2026</h1>
+    <hr />
+
+    <div style="background: #2b2b2b; color: #00ff00; padding: 40px; border-radius: 20px; display: inline-block; box-shadow: 0 10px 20px rgba(0,0,0,0.3); border: 4px solid #555;">
+        <h3 style="color: white; margin-top: 0;">DATA REGISTER 40001</h3>
+        <div style="font-size: 80px; font-weight: bold; font-family: 'Consolas', monospace;">@dataRegister</div>
+        <div style="color: #aaa; font-size: 14px; margin-top: 10px;">Status: @statusKoneksi</div>
+    </div>
+
+    <div style="margin-top: 40px;">
+        <button class="btn btn-primary btn-lg" @onclick="BacaDataManual" style="padding: 15px 40px; font-weight: bold; cursor: pointer;">
+            AMBIL DATA DARI SIMULATOR
+        </button>
+    </div>
+</div>
+
+@implements IDisposable
+
+@code {
+    private ushort dataRegister = 0;
+    private string statusKoneksi = "Siap!";
+    private bool isRunning = false;
+
+    protected override void OnInitialized()
+    {
+        StartAutoUpdate();
+    }
+
+    private async void StartAutoUpdate()
+    {
+        isRunning = true;
+        while (isRunning)
+        {
+            await BacaDataLogic();
+
+            // CEK APAKAH APLIKASI MASIH JALAN SEBELUM UPDATE LAYAR
+            if (isRunning)
+            {
+                StateHasChanged();
+                await Task.Delay(1000);
+            }
+        }
+    }
+
+    private async Task BacaDataLogic()
+    {
+        try
+        {
+            using (TcpClient client = new TcpClient("127.0.0.1", 502))
+            {
+                var master = ModbusIpMaster.CreateIp(client);
+                // Tambahkan timeout agar tidak menunggu terlalu lama jika koneksi putus
+                client.ReceiveTimeout = 500;
+
+                ushort[] inputs = await master.ReadHoldingRegistersAsync(1, 0, 1);
+
+                if (inputs != null && isRunning)
+                {
+                    dataRegister = inputs[0];
+                    statusKoneksi = "Aktif: " + DateTime.Now.ToString("HH:mm:ss");
+                }
+            }
+        }
+        catch
+        {
+            statusKoneksi = "Koneksi Terputus...";
+        }
+    }
+
+    // INI ADALAH KUNCI AGAR TIDAK ERROR SAAT DITUTUP
+    public void Dispose()
+    {
+        isRunning = false; // Matikan perulangan saat halaman/aplikasi ditutup
+    }
+
+    private async Task BacaDataManual() => await BacaDataLogic();
+}
+}
